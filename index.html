@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>КОНТУР — прототип v2</title>
+<style>
+  :root{
+    --bg:#0a0908; --panel:#141210; --line:#2a2622;
+    --text:#f2ede4; --text-dim:#9a9188;
+    --amber:#e8942c; --red:#d4463a; --yellow:#e8c23c; --khaki:#b8a05a;
+    --land:#3a1210; --occupied:#221f1c;
+    --mono: 'SF Mono','Consolas','Menlo',monospace;
+  }
+  *{box-sizing:border-box;}
+  body{ margin:0; background:var(--bg); color:var(--text); font-family:var(--mono); -webkit-font-smoothing:antialiased; }
+  .app{ max-width:430px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column; border-left:1px solid var(--line); border-right:1px solid var(--line); }
+  .topbar{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px 8px; }
+  .title{ text-align:center; flex:1; }
+  .title .name{ font-size:15px; font-weight:700; letter-spacing:2px; }
+  .title .sub{ font-size:10px; color:var(--text-dim); letter-spacing:1px; margin-top:2px; }
+  .iconbtn{ width:30px;height:30px; display:flex;align-items:center;justify-content:center; color:var(--text-dim); font-size:14px; }
+  .counters{ margin:2px 14px 10px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 10px; display:flex; justify-content:space-between; }
+  .counter{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; }
+  .counter svg{width:16px;height:16px;flex-shrink:0;}
+  .mapwrap{ position:relative; margin:0 10px; border-radius:16px; overflow:hidden; background:#0a0908; flex:1; min-height:520px; }
+  .toolbtn{ position:absolute; z-index:5; width:36px;height:36px; border-radius:10px; background:rgba(255,255,255,0.05); border:1px solid var(--line); display:flex;align-items:center;justify-content:center; color:var(--text-dim); }
+  .toolbtn.menu{top:12px;left:12px;} .toolbtn.locate{top:12px;right:12px;}
+  svg.ua-map{ width:100%; height:100%; display:block; }
+  .land{ fill:var(--land); stroke:#000; stroke-width:0.8; stroke-opacity:0.6; }
+  .land.occupied{ fill:var(--occupied); stroke-opacity:0.4; }
+  .seam{ fill:none; stroke:#000; stroke-width:0.5; stroke-opacity:0.35; }
+  .trail{ fill:none; stroke-width:1.4; opacity:0.4; stroke-linecap:round; }
+  .clockwrap{ text-align:center; padding:12px 0 4px; }
+  .clockwrap .label{ font-size:10px; letter-spacing:2px; color:var(--text-dim); }
+  .clockwrap .time{ font-size:22px; font-weight:700; letter-spacing:2px; margin-top:2px; }
+  .feedwrap{ margin:6px 10px 14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:6px 4px; }
+  .feed-handle{ width:34px;height:3px; background:var(--line); border-radius:2px; margin:2px auto 8px; }
+  .feed-item{ display:flex; align-items:center; gap:10px; padding:7px 12px; font-size:12.5px; border-top:1px solid var(--line); }
+  .feed-item:first-child{border-top:none;}
+  .feed-item .ficon{width:15px;height:15px;flex-shrink:0;}
+  .feed-item .arrow{color:var(--text-dim);}
+  .feed-item .place{color:var(--text);font-weight:700;}
+  .feed-item.new{ animation: flashin .6s ease; }
+  @keyframes flashin{ from{ background:rgba(212,70,58,0.18); } to{ background:transparent; } }
+  .note{ margin:0 14px 16px; font-size:11px; line-height:1.5; color:var(--text-dim); }
+  .note b{ color:var(--text); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="iconbtn">&lsaquo;</div>
+    <div class="title">
+      <div class="name">«КОНТУР»</div>
+      <div class="sub">мокап · демо-дані</div>
+    </div>
+    <div class="iconbtn">&#8942;</div>
+  </div>
+
+  <div class="counters" id="counters"></div>
+
+  <div class="mapwrap">
+    <div class="toolbtn menu">&#9776;</div>
+    <div class="toolbtn locate">&#9678;</div>
+    <svg class="ua-map" viewBox="0 0 800 520" preserveAspectRatio="xMidYMid meet">
+      <g id="landGroup"></g>
+      <g id="markerGroup"></g>
+    </svg>
+  </div>
+
+  <div class="clockwrap">
+    <div class="label">СТАНОМ НА</div>
+    <div class="time" id="clock">00:00:00</div>
+  </div>
+
+  <div class="feedwrap">
+    <div class="feed-handle"></div>
+    <div id="feedList"></div>
+  </div>
+
+  <div class="note">Форма країни — спрощений контур (не топографічна зйомка). Дані на карті — <b>випадкові демо-події</b>, не бойові дані. Іконки стилізовані під референс: балістика/крилата — «кинджал», Shahed — трикутник-дельта, розвідник — малий ромб, літак — силует.</div>
+</div>
+
+<script>
+/* ---------- simplified Ukraine silhouette ---------- */
+var UA_MAIN = "M118,148 L145,118 L185,98 L225,78 L268,66 L318,52 L368,42 L418,40 L468,46 L518,54 L558,48 L608,58 L648,78 L678,108 L698,148 L708,188 L702,228 L713,258 L728,288 L738,328 L733,358 L708,378 L688,398 L658,408 L628,428 L598,438 L558,448 L518,453 L488,468 L458,476 L428,470 L398,463 L368,466 L338,458 L308,443 L278,433 L248,418 L218,403 L193,383 L173,358 L163,328 L148,298 L138,268 L123,238 L113,208 L108,178 Z";
+var UA_CRIMEA = "M428,470 L453,478 L478,488 L503,498 L518,503 L513,483 L493,476 L468,468 L443,466 Z";
+var OCCUPIED = "M658,408 L688,398 L708,378 L733,358 L738,328 L728,288 L713,258 L702,228 L678,258 L668,298 L678,338 L663,368 L648,393 Z";
+
+var svgNS = "http://www.w3.org/2000/svg";
+var landGroup = document.getElementById('landGroup');
+function addPath(d, cls){
+  var p = document.createElementNS(svgNS,'path');
+  p.setAttribute('d', d); p.setAttribute('class', cls);
+  landGroup.appendChild(p);
+}
+addPath(UA_MAIN, 'land');
+addPath(OCCUPIED, 'land occupied');
+addPath(UA_CRIMEA, 'land occupied');
+
+var SEAMS = [
+  "M268,66 L278,148 L258,218 L238,298 L228,378",
+  "M368,42 L378,138 L358,228 L348,318 L338,458",
+  "M468,46 L458,148 L448,238 L438,338 L428,470",
+  "M558,48 L538,148 L528,238 L518,328 L518,453",
+  "M118,148 L218,178 L278,148",
+  "M218,178 L258,218 L338,228 L378,138",
+  "M338,228 L358,228 L448,238 L458,148",
+  "M278,148 L338,228 L348,318 L278,433",
+  "M448,238 L528,238 L598,258 L628,428",
+  "M528,238 L518,328 L558,338 L628,258",
+  "M193,383 L278,433 L348,318 L278,298 L228,298",
+  "M598,258 L678,258 L678,108",
+  "M628,258 L658,298 L648,393"
+];
+SEAMS.forEach(function(d){ addPath(d,'seam'); });
+
+/* ---------- reference-style threat icon glyphs ---------- */
+var ICONS = {
+  ballistic: '<path d="M0,-9 L1.6,-3 L1.6,5 L3,9 L0,7 L-3,9 L-1.6,5 L-1.6,-3 Z"/>',      /* dagger */
+  cruise:    '<path d="M0,-8 L1.4,-2 L1.4,4 L2.6,8 L0,6.2 L-2.6,8 L-1.4,4 L-1.4,-2 Z"/>', /* smaller dagger */
+  shahed:    '<path d="M0,-6 L6.5,3.5 L0,6.5 L-6.5,3.5 Z"/>',                            /* delta wing */
+  recon:     '<path d="M0,-5 L5,0 L0,5 L-5,0 Z"/>',                                     /* small rhombus */
+  aircraft:  '<path d="M0,-7 L1.6,-1 L7,1.5 L1.6,3 L1.2,7 L0,5 L-1.2,7 L-1.6,3 L-7,1.5 L-1.6,-1 Z"/>' /* jet */
+};
+var COLORS = { ballistic:'#e8942c', cruise:'#e8c23c', shahed:'#d4463a', recon:'#b8a05a', aircraft:'#e8942c' };
+var LABELS = { ballistic:'Балістика', cruise:'Крилата ракета', shahed:'БПЛА (Shahed)', recon:'Розвідник', aircraft:'Літак' };
+var ORDER = ['ballistic','shahed','cruise','recon','aircraft'];
+
+var CITIES = [
+  {n:"Чернігів", x:430, y:108}, {n:"Суми", x:560, y:118}, {n:"Полтава", x:530, y:220},
+  {n:"Харків", x:628, y:190}, {n:"Дніпро", x:558, y:298}, {n:"Запоріжжя", x:598, y:340},
+  {n:"Кропивницький", x:468, y:298}, {n:"Черкаси", x:438, y:228}, {n:"Житомир", x:318, y:178},
+  {n:"Вінниця", x:338, y:278}, {n:"Одеса", x:298, y:398}, {n:"Миколаїв", x:378, y:378},
+  {n:"Херсон", x:428, y:408}, {n:"Кременчук", x:488, y:248}, {n:"Ніжин", x:408, y:148},
+  {n:"Чернеччина", x:558, y:148}, {n:"Ізюм", x:638, y:248}, {n:"Павлоград", x:608, y:288},
+  {n:"Львів", x:158, y:198}, {n:"Тернопіль", x:228, y:210}
+];
+
+var markerGroup = document.getElementById('markerGroup');
+var counters = {}; ORDER.forEach(function(k){ counters[k]=0; });
+
+function renderCounters(){
+  document.getElementById('counters').innerHTML = ORDER.map(function(k){
+    return '<div class="counter" style="color:'+COLORS[k]+'"><svg viewBox="-9 -9 18 18"><g fill="currentColor">'+ICONS[k]+'</g></svg>'+counters[k]+'</div>';
+  }).join('');
+}
+renderCounters();
+
+var feedItems = [];
+function pushFeed(type, city){
+  feedItems.unshift({type:type, city:city});
+  if(feedItems.length > 6) feedItems.pop();
+  document.getElementById('feedList').innerHTML = feedItems.map(function(it, i){
+    return '<div class="feed-item'+(i===0?' new':'')+'">'+
+      '<svg class="ficon" viewBox="-8 -8 16 16"><g fill="'+COLORS[it.type]+'">'+ICONS[it.type]+'</g></svg>'+
+      '<span>'+LABELS[it.type]+'</span><span class="arrow">&#8594;</span><span class="place">'+it.city+'</span></div>';
+  }).join('');
+}
+
+function spawnThreat(){
+  var type = ORDER[Math.floor(Math.random()*ORDER.length)];
+  var from = CITIES[Math.floor(Math.random()*CITIES.length)];
+  var to = CITIES[Math.floor(Math.random()*CITIES.length)];
+  if(to.n === from.n) return;
+
+  counters[type]++; renderCounters(); pushFeed(type, to.n);
+
+  var g = document.createElementNS(svgNS,'g');
+  g.innerHTML = '<g fill="'+COLORS[type]+'">'+ICONS[type]+'</g>';
+  markerGroup.appendChild(g);
+
+  var trail = document.createElementNS(svgNS,'line');
+  trail.setAttribute('class','trail'); trail.setAttribute('stroke', COLORS[type]);
+  trail.setAttribute('x1', from.x); trail.setAttribute('y1', from.y);
+  trail.setAttribute('x2', from.x); trail.setAttribute('y2', from.y);
+  markerGroup.insertBefore(trail, g);
+
+  var start = performance.now();
+  var duration = 9000 + Math.random()*6000;
+  var angle = Math.atan2(to.y-from.y, to.x-from.x) * 180/Math.PI + 90;
+  g.setAttribute('transform','translate('+from.x+','+from.y+') rotate('+angle+')');
+
+  function step(now){
+    var t = Math.min(1, (now-start)/duration);
+    var x = from.x + (to.x-from.x)*t, y = from.y + (to.y-from.y)*t;
+    g.setAttribute('transform','translate('+x+','+y+') rotate('+angle+')');
+    trail.setAttribute('x2', x); trail.setAttribute('y2', y);
+    if(t < 1){ requestAnimationFrame(step); }
+    else {
+      markerGroup.removeChild(g); markerGroup.removeChild(trail);
+      counters[type] = Math.max(0, counters[type]-1); renderCounters();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+for(var i=0;i<4;i++){ setTimeout(spawnThreat, i*700); }
+setInterval(spawnThreat, 2600);
+
+function tick(){
+  var d = new Date(); var p=function(n){return (n<10?'0':'')+n;};
+  document.getElementById('clock').textContent = p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+}
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>
