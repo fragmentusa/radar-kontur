@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>КОНТУР — прототип v3</title>
+<style>
+  :root{
+    --bg:#0a0908; --panel:#141210; --line:#2a2622;
+    --text:#f2ede4; --text-dim:#9a9188;
+    --amber:#e8942c; --red:#d4463a; --yellow:#e8c23c; --khaki:#b8a05a;
+    --calm:#241a17; --calm-line:#3a2b26;
+    --alert:#8f2018; --alert-bright:#d4463a;
+    --occupied:#1c1a18;
+    --mono:'SF Mono','Consolas','Menlo',monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{ margin:0; background:var(--bg); color:var(--text); font-family:var(--mono); -webkit-font-smoothing:antialiased; overscroll-behavior:none; }
+  .app{ max-width:430px; margin:0 auto; min-height:100vh; display:flex; flex-direction:column; border-left:1px solid var(--line); border-right:1px solid var(--line); }
+  .topbar{ display:flex; align-items:center; justify-content:space-between; padding:14px 16px 8px; }
+  .title{ text-align:center; flex:1; }
+  .title .name{ font-size:15px; font-weight:700; letter-spacing:2px; }
+  .title .sub{ font-size:10px; color:var(--text-dim); letter-spacing:1px; margin-top:2px; }
+  .iconbtn{ width:30px;height:30px; display:flex;align-items:center;justify-content:center; color:var(--text-dim); font-size:14px; }
+  .counters{ margin:2px 14px 10px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 10px; display:flex; justify-content:space-between; }
+  .counter{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; }
+  .counter svg{width:16px;height:16px;flex-shrink:0;}
+  .legend{ margin:0 14px 8px; display:flex; gap:16px; font-size:10.5px; color:var(--text-dim); }
+  .legend span{ display:inline-flex; align-items:center; gap:5px; }
+  .legend i{ width:9px;height:9px;border-radius:2px;display:inline-block; }
+  .mapwrap{ position:relative; margin:0 10px; border-radius:16px; overflow:hidden; background:#0a0908; flex:1; min-height:540px; touch-action:none; }
+  .toolbtn{ position:absolute; z-index:6; width:36px;height:36px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid var(--line); display:flex;align-items:center;justify-content:center; color:var(--text-dim); user-select:none; }
+  .toolbtn.menu{top:12px;left:12px;} .toolbtn.locate{top:12px;right:12px;}
+  .zoomctl{ position:absolute; z-index:6; right:12px; bottom:12px; display:flex; flex-direction:column; border-radius:10px; overflow:hidden; border:1px solid var(--line); }
+  .zoomctl button{ width:36px;height:36px; background:rgba(255,255,255,0.06); color:var(--text); border:none; font-size:18px; font-family:var(--mono); border-bottom:1px solid var(--line); }
+  .zoomctl button:last-child{border-bottom:none;}
+  svg.ua-map{ width:100%; height:100%; display:block; cursor:grab; }
+  svg.ua-map:active{ cursor:grabbing; }
+  .cell{ stroke:#000; stroke-width:1; stroke-opacity:0.5; transition:fill 0.6s ease; }
+  .cell.calm{ fill:var(--calm); }
+  .cell.alert{ fill:var(--alert-bright); animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ fill-opacity:1;} 50%{ fill-opacity:0.72;} }
+  .occ{ fill:var(--occupied); stroke:#000; stroke-width:1; stroke-opacity:0.4; }
+  .trail{ fill:none; stroke-width:1.2; opacity:0.4; stroke-linecap:round; }
+  .clockwrap{ text-align:center; padding:12px 0 4px; }
+  .clockwrap .label{ font-size:10px; letter-spacing:2px; color:var(--text-dim); }
+  .clockwrap .time{ font-size:22px; font-weight:700; letter-spacing:2px; margin-top:2px; }
+  .feedwrap{ margin:6px 10px 14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:6px 4px; }
+  .feed-handle{ width:34px;height:3px; background:var(--line); border-radius:2px; margin:2px auto 8px; }
+  .feed-item{ display:flex; align-items:center; gap:10px; padding:7px 12px; font-size:12.5px; border-top:1px solid var(--line); }
+  .feed-item:first-child{border-top:none;}
+  .feed-item .ficon{width:15px;height:15px;flex-shrink:0;}
+  .feed-item .arrow{color:var(--text-dim);}
+  .feed-item .place{color:var(--text);font-weight:700;}
+  .feed-item.new{ animation: flashin .6s ease; }
+  @keyframes flashin{ from{ background:rgba(212,70,58,0.18); } to{ background:transparent; } }
+  .note{ margin:0 14px 16px; font-size:11px; line-height:1.5; color:var(--text-dim); }
+  .note b{ color:var(--text); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="iconbtn">&lsaquo;</div>
+    <div class="title">
+      <div class="name">«КОНТУР»</div>
+      <div class="sub">мокап · демо-дані</div>
+    </div>
+    <div class="iconbtn">&#8942;</div>
+  </div>
+
+  <div class="counters" id="counters"></div>
+  <div class="legend">
+    <span><i style="background:var(--alert-bright)"></i>тривога</span>
+    <span><i style="background:var(--calm)"></i>спокійно</span>
+    <span><i style="background:var(--occupied)"></i>окуповано</span>
+  </div>
+
+  <div class="mapwrap" id="mapwrap">
+    <div class="toolbtn menu">&#9776;</div>
+    <div class="toolbtn locate" id="resetBtn">&#9678;</div>
+    <div class="zoomctl">
+      <button id="zoomIn">+</button>
+      <button id="zoomOut">&minus;</button>
+    </div>
+    <svg class="ua-map" id="uaMap" viewBox="0 0 700 560" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <clipPath id="uaClip">
+          <path id="uaClipPath" d=""/>
+        </clipPath>
+      </defs>
+      <g id="zoomGroup">
+        <g id="cellGroup"></g>
+        <g id="occGroup"></g>
+        <g id="markerGroup"></g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="clockwrap">
+    <div class="label">СТАНОМ НА</div>
+    <div class="time" id="clock">00:00:00</div>
+  </div>
+
+  <div class="feedwrap">
+    <div class="feed-handle"></div>
+    <div id="feedList"></div>
+  </div>
+
+  <div class="note">Форма країни — спрощений контур. Червоні зони — <b>демо-тривога</b> (умовний стан, оновлюється випадково), тёмні — спокійно. Це не бойові дані.</div>
+</div>
+
+<script>
+var svgNS = "http://www.w3.org/2000/svg";
+
+/* ---------- centered, reasonably-shaped Ukraine silhouette ---------- */
+/* bounding box approx: x 40..640, y 30..480 -> viewBox 0 0 700 560 centers it with margin */
+var UA_MAIN = "M120,120 L160,90 L205,68 L255,52 L305,42 L360,36 L410,38 L455,48 L495,42 L535,52 L570,72 L595,100 L615,135 L620,175 L610,210 L618,240 L630,270 L636,305 L625,335 L600,355 L578,368 L555,388 L525,400 L490,408 L455,415 L425,430 L395,438 L365,432 L335,436 L305,425 L275,418 L250,400 L225,385 L200,368 L178,345 L162,318 L150,290 L135,265 L122,235 L110,205 L102,175 L100,145 Z";
+var UA_CRIMEA = "M425,430 L452,440 L480,452 L505,462 L520,468 L515,445 L493,436 L465,427 L440,424 Z";
+var OCCUPIED_DONBAS = "M578,368 L600,355 L625,335 L636,305 L630,270 L618,240 L610,210 L590,235 L580,270 L588,305 L575,335 L562,360 Z";
+
+document.getElementById('uaClipPath').setAttribute('d', UA_MAIN + ' ' + UA_CRIMEA);
+
+var occGroup = document.getElementById('occGroup');
+function addOcc(d){
+  var p = document.createElementNS(svgNS,'path');
+  p.setAttribute('d', d); p.setAttribute('class','occ');
+  occGroup.appendChild(p);
+}
+addOcc(OCCUPIED_DONBAS);
+addOcc(UA_CRIMEA);
+
+/* ---------- oblast-like cells (grid clipped to country outline) ---------- */
+var REGION_NAMES = [
+  "Волинська","Рівненська","Житомирська","Чернігівська","Сумська",
+  "Львівська","Хмельницька","Київська","Полтавська","Харківська",
+  "Тернопільська","Вінницька","Черкаська","Дніпропетровська","Луганська",
+  "Івано-Франківська","Одеська","Кіровоградська","Запорізька","Донецька",
+  "Чернівецька","Миколаївська","Херсонська"
+];
+var cols = 6, rows = 6;
+var minX=95, maxX=640, minY=30, maxY=475;
+var cw = (maxX-minX)/cols, ch = (maxY-minY)/rows;
+var cellGroup = document.getElementById('cellGroup');
+var cells = [];
+var idx = 0;
+for(var r=0;r<rows;r++){
+  for(var c=0;c<cols;c++){
+    var x = minX + c*cw, y = minY + r*ch;
+    var rect = document.createElementNS(svgNS,'rect');
+    rect.setAttribute('x', x); rect.setAttribute('y', y);
+    rect.setAttribute('width', cw); rect.setAttribute('height', ch);
+    rect.setAttribute('clip-path','url(#uaClip)');
+    rect.setAttribute('class','cell calm');
+    cellGroup.appendChild(rect);
+    cells.push({el:rect, alert:false, name: REGION_NAMES[idx % REGION_NAMES.length]});
+    idx++;
+  }
+}
+
+function setAlert(cell, on){
+  cell.alert = on;
+  cell.el.setAttribute('class', 'cell ' + (on ? 'alert' : 'calm'));
+}
+/* seed initial state */
+cells.forEach(function(c){ setAlert(c, Math.random() < 0.35); });
+
+function toggleRandomCells(){
+  var n = 1 + Math.floor(Math.random()*3);
+  for(var i=0;i<n;i++){
+    var c = cells[Math.floor(Math.random()*cells.length)];
+    setAlert(c, !c.alert);
+  }
+}
+setInterval(toggleRandomCells, 3200);
+
+/* ---------- reference-style threat icon glyphs ---------- */
+var ICONS = {
+  ballistic: '<path d="M0,-9 L1.6,-3 L1.6,5 L3,9 L0,7 L-3,9 L-1.6,5 L-1.6,-3 Z"/>',
+  cruise:    '<path d="M0,-8 L1.4,-2 L1.4,4 L2.6,8 L0,6.2 L-2.6,8 L-1.4,4 L-1.4,-2 Z"/>',
+  shahed:    '<path d="M0,-6 L6.5,3.5 L0,6.5 L-6.5,3.5 Z"/>',
+  recon:     '<path d="M0,-5 L5,0 L0,5 L-5,0 Z"/>',
+  aircraft:  '<path d="M0,-7 L1.6,-1 L7,1.5 L1.6,3 L1.2,7 L0,5 L-1.2,7 L-1.6,3 L-7,1.5 L-1.6,-1 Z"/>'
+};
+var COLORS = { ballistic:'#e8942c', cruise:'#e8c23c', shahed:'#d4463a', recon:'#b8a05a', aircraft:'#e8942c' };
+var LABELS = { ballistic:'Балістика', cruise:'Крилата ракета', shahed:'БПЛА (Shahed)', recon:'Розвідник', aircraft:'Літак' };
+var ORDER = ['ballistic','shahed','cruise','recon','aircraft'];
+
+var markerGroup = document.getElementById('markerGroup');
+var counters = {}; ORDER.forEach(function(k){ counters[k]=0; });
+
+function renderCounters(){
+  document.getElementById('counters').innerHTML = ORDER.map(function(k){
+    return '<div class="counter" style="color:'+COLORS[k]+'"><svg viewBox="-9 -9 18 18"><g fill="currentColor">'+ICONS[k]+'</g></svg>'+counters[k]+'</div>';
+  }).join('');
+}
+renderCounters();
+
+var feedItems = [];
+function pushFeed(type, city){
+  feedItems.unshift({type:type, city:city});
+  if(feedItems.length > 6) feedItems.pop();
+  document.getElementById('feedList').innerHTML = feedItems.map(function(it, i){
+    return '<div class="feed-item'+(i===0?' new':'')+'">'+
+      '<svg class="ficon" viewBox="-8 -8 16 16"><g fill="'+COLORS[it.type]+'">'+ICONS[it.type]+'</g></svg>'+
+      '<span>'+LABELS[it.type]+'</span><span class="arrow">&#8594;</span><span class="place">'+it.city+'</span></div>';
+  }).join('');
+}
+
+function randomPoint(){
+  var c = cells[Math.floor(Math.random()*cells.length)];
+  var bb = c.el.getBBox();
+  return { x: bb.x + bb.width/2, y: bb.y + bb.height/2, n: c.name };
+}
+
+function spawnThreat(){
+  var type = ORDER[Math.floor(Math.random()*ORDER.length)];
+  var from = randomPoint();
+  var to = randomPoint();
+  if(to.n === from.n) return;
+
+  counters[type]++; renderCounters(); pushFeed(type, to.n);
+  if(!to.alert){ var tc = cells.find(function(c){return c.name===to.n;}); if(tc) setAlert(tc, true); }
+
+  var g = document.createElementNS(svgNS,'g');
+  g.innerHTML = '<g fill="'+COLORS[type]+'">'+ICONS[type]+'</g>';
+  markerGroup.appendChild(g);
+
+  var trail = document.createElementNS(svgNS,'line');
+  trail.setAttribute('class','trail'); trail.setAttribute('stroke', COLORS[type]);
+  trail.setAttribute('x1', from.x); trail.setAttribute('y1', from.y);
+  trail.setAttribute('x2', from.x); trail.setAttribute('y2', from.y);
+  markerGroup.insertBefore(trail, g);
+
+  var start = performance.now();
+  var duration = 9000 + Math.random()*6000;
+  var angle = Math.atan2(to.y-from.y, to.x-from.x) * 180/Math.PI + 90;
+  g.setAttribute('transform','translate('+from.x+','+from.y+') rotate('+angle+')');
+
+  function step(now){
+    var t = Math.min(1, (now-start)/duration);
+    var x = from.x + (to.x-from.x)*t, y = from.y + (to.y-from.y)*t;
+    g.setAttribute('transform','translate('+x+','+y+') rotate('+angle+')');
+    trail.setAttribute('x2', x); trail.setAttribute('y2', y);
+    if(t < 1){ requestAnimationFrame(step); }
+    else {
+      markerGroup.removeChild(g); markerGroup.removeChild(trail);
+      counters[type] = Math.max(0, counters[type]-1); renderCounters();
+    }
+  }
+  requestAnimationFrame(step);
+}
+for(var i=0;i<3;i++){ setTimeout(spawnThreat, i*700); }
+setInterval(spawnThreat, 2800);
+
+function tick(){
+  var d = new Date(); var p=function(n){return (n<10?'0':'')+n;};
+  document.getElementById('clock').textContent = p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+}
+tick(); setInterval(tick, 1000);
+
+/* ---------- pan & zoom ---------- */
+var zoomGroup = document.getElementById('zoomGroup');
+var mapEl = document.getElementById('uaMap');
+var scale = 1, tx = 0, ty = 0;
+var MIN_S = 1, MAX_S = 6;
+
+function applyTransform(){
+  zoomGroup.setAttribute('transform', 'translate('+tx+','+ty+') scale('+scale+')');
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+function zoomAt(factor, cx, cy){
+  var newScale = clamp(scale*factor, MIN_S, MAX_S);
+  var f = newScale/scale;
+  tx = cx - (cx - tx)*f;
+  ty = cy - (cy - ty)*f;
+  scale = newScale;
+  applyTransform();
+}
+
+document.getElementById('zoomIn').addEventListener('click', function(){ zoomAt(1.3, 350, 280); });
+document.getElementById('zoomOut').addEventListener('click', function(){ zoomAt(1/1.3, 350, 280); });
+document.getElementById('resetBtn').addEventListener('click', function(){ scale=1; tx=0; ty=0; applyTransform(); });
+
+function svgPoint(evt){
+  var rect = mapEl.getBoundingClientRect();
+  var vb = mapEl.viewBox.baseVal;
+  var px = (evt.clientX - rect.left) / rect.width * vb.width + vb.x;
+  var py = (evt.clientY - rect.top) / rect.height * vb.height + vb.y;
+  return {x:px, y:py};
+}
+
+var dragging = false, lastX=0, lastY=0;
+var pointers = {};
+
+mapEl.addEventListener('pointerdown', function(e){
+  mapEl.setPointerCapture(e.pointerId);
+  pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+  if(Object.keys(pointers).length === 1){
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+  }
+});
+mapEl.addEventListener('pointermove', function(e){
+  if(!pointers[e.pointerId]) return;
+  pointers[e.pointerId] = {x:e.clientX, y:e.clientY};
+  var ids = Object.keys(pointers);
+  if(ids.length === 2){
+    var p1 = pointers[ids[0]], p2 = pointers[ids[1]];
+    var dist = Math.hypot(p1.x-p2.x, p1.y-p2.y);
+    if(mapEl._pinchDist){
+      var factor = dist / mapEl._pinchDist;
+      var mid = svgPoint({clientX:(p1.x+p2.x)/2, clientY:(p1.y+p2.y)/2});
+      zoomAt(factor, mid.x, mid.y);
+    }
+    mapEl._pinchDist = dist;
+  } else if(dragging && ids.length === 1){
+    var rect = mapEl.getBoundingClientRect();
+    var vb = mapEl.viewBox.baseVal;
+    var dx = (e.clientX - lastX) / rect.width * vb.width;
+    var dy = (e.clientY - lastY) / rect.height * vb.height;
+    tx += dx; ty += dy;
+    lastX = e.clientX; lastY = e.clientY;
+    applyTransform();
+  }
+});
+function endPointer(e){
+  delete pointers[e.pointerId];
+  if(Object.keys(pointers).length < 2){ mapEl._pinchDist = null; }
+  if(Object.keys(pointers).length === 0){ dragging = false; }
+}
+mapEl.addEventListener('pointerup', endPointer);
+mapEl.addEventListener('pointercancel', endPointer);
+mapEl.addEventListener('pointerleave', endPointer);
+
+mapEl.addEventListener('wheel', function(e){
+  e.preventDefault();
+  var pt = svgPoint(e);
+  zoomAt(e.deltaY < 0 ? 1.15 : 1/1.15, pt.x, pt.y);
+}, { passive:false });
+</script>
+</body>
+</html>
